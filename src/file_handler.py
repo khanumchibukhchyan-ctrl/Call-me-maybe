@@ -1,55 +1,67 @@
+from __future__ import annotations
+
 import json
 from pathlib import Path
-from typing import Any, List
+from typing import Any
+
 from pydantic import ValidationError
 
-from src.models import FunctionCallResult, FunctionDefinition, TestCase
+from src.models import FunctionDefinition, PromptItem
 
 
-class FileHandlerError(Exception):
-    """Raised when input/output files are missing, unreadable, or invalid."""
+class InputFileError(Exception):
+    """Raised when an input file cannot be read or validated."""
 
 
-def load_json_array(file_path: Path) -> List[Any]:
-    """Load and parse a JSON array from disk."""
-    if not file_path.exists() or not file_path.is_file():
-        raise FileHandlerError(f"File not found: {file_path}")
+def read_json(path: str | Path) -> Any:
+    file_path = Path(path)
     try:
-        with file_path.open("r", encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, json.JSONDecodeError) as exc:
-        raise FileHandlerError(f"Failed to read JSON from {file_path}: {exc}") from exc
+        with file_path.open("r", encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError as exc:
+        raise InputFileError(f"File not found: {file_path}") from exc
+    except json.JSONDecodeError as exc:
+        raise InputFileError(
+            f"Invalid JSON in {file_path}, line {exc.lineno}, column {exc.colno}: {exc.msg}"
+        ) from exc
+    except OSError as exc:
+        raise InputFileError(f"Cannot read {file_path}: {exc}") from exc
 
-    if not isinstance(data, list):
-        raise FileHandlerError(f"Expected a JSON array in {file_path}")
-    return data
 
-
-def load_function_definitions(file_path: Path) -> List[FunctionDefinition]:
-    """Load and validate function definitions."""
-    raw_items = load_json_array(file_path)
+def load_definitions(path: str | Path) -> dict[str, FunctionDefinition]:
+    raw = read_json(path)
+    if not isinstance(raw, list):
+        raise InputFileError("Function definitions must be a JSON array")
+    definitions: dict[str, FunctionDefinition] = {}
     try:
-        return [FunctionDefinition.model_validate(item) for item in raw_items]
+        for item in raw:
+            definition = FunctionDefinition.model_validate(item)
+            if definition.name in definitions:
+                raise InputFileError(f"Duplicate function name: {definition.name}")
+            definitions[definition.name] = definition
     except ValidationError as exc:
-        raise FileHandlerError(f"Invalid function definition schema in {file_path}: {exc}") from exc
+        raise InputFileError(f"Invalid function definition: {exc}") from exc
+    if not definitions:
+        raise InputFileError("No function definitions were provided")
+    return definitions
 
 
-def load_test_cases(file_path: Path) -> List[TestCase]:
-    """Load and validate test prompts."""
-    raw_items = load_json_array(file_path)
+def load_prompts(path: str | Path) -> list[PromptItem]:
+    raw = read_json(path)
+    if not isinstance(raw, list):
+        raise InputFileError("Input prompts must be a JSON array")
     try:
-        return [TestCase.model_validate(item) for item in raw_items]
+        return [PromptItem.model_validate(item) for item in raw]
     except ValidationError as exc:
-        raise FileHandlerError(f"Invalid test case schema in {file_path}: {exc}") from exc
+        raise InputFileError(f"Invalid prompt input: {exc}") from exc
 
 
-def write_results(file_path: Path, results: List[FunctionCallResult]) -> None:
-    """Write validated function call results to JSON."""
+def write_calls(path: str | Path, calls: list[dict[str, Any]]) -> None:
+    file_path = Path(path)
     try:
         file_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = [item.model_dump() for item in results]
-        with file_path.open("w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2, ensure_ascii=False)
-            handle.write("\n")
-    except OSError as exc:
-        raise FileHandlerError(f"Failed to write output file {file_path}: {exc}") from exc
+        with file_path.open("w", encoding="utf-8") as file:
+            json.dump(calls, file, ensure_ascii=False, indent=4, allow_nan=False)
+            file.write("\n")
+    except (OSError, TypeError, ValueError) as exc:
+        raise InputFileError(f"Cannot write output file {file_path}: {exc}") from exc
