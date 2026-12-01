@@ -1,4 +1,4 @@
-.PHONY: install run test lint typecheck clean
+.PHONY: install run debug clean lint lint-strict
 
 install:
 	uv sync
@@ -6,14 +6,19 @@ install:
 run:
 	uv run python -m src
 
-test:
-	uv run pytest -q
-
-lint:
-	uv run flake8 src tests
-
-typecheck:
-	uv run mypy src
+debug:
+	uv run python -m pdb -m src
 
 clean:
-	rm -rf .pytest_cache .mypy_cache .ruff_cache __pycache__ src/__pycache__ tests/__pycache__
+	find . -type d -name __pycache__ -prune -exec rm -rf {} +
+	rm -rf .mypy_cache .pytest_cache .ruff_cache dist
+	find . -type d \( -name build -o -name '*.egg-info' \) -prune -exec rm -rf {} +
+
+lint:
+	uv run flake8 .
+	uv run mypy . --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
+
+lint-strict:
+	uv run flake8 .
+	uv run mypy . --strict
+
