@@ -277,9 +277,9 @@ class SchemaPrefixValidator:
         if expected in ("number", "integer"):
             start = self.pos
             while (
-            self.pos < len(self.text)
-            and self.text[self.pos] in "0123456789+-.eE"
-        ):
+                self.pos < len(self.text)
+                and self.text[self.pos] in "0123456789+-.eE"
+            ):
                 self.pos += 1
             token = self.text[start:self.pos]
             if not token:
@@ -310,11 +310,11 @@ class SchemaPrefixValidator:
             if pattern.fullmatch(token) is None:
                 return False
             try:
-                value = int(token) if integer else float(token)
+                number_value = int(token) if integer else float(token)
             except ValueError:
                 return False
-            return math.isfinite(float(value)) and (
-                parameter.enum is None or value in parameter.enum
+            return math.isfinite(number_value) and (
+                parameter.enum is None or number_value in parameter.enum
             )
         if expected == "boolean":
             for literal in ("true", "false"):

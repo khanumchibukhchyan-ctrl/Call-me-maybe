@@ -117,4 +117,4 @@ def test_parameter_rejects_non_finite_number() -> None:
 def test_prompt_rejects_non_string_input() -> None:
     """Strict Pydantic models do not coerce numbers into prompt strings."""
     with pytest.raises(ValidationError):
-        PromptItem(prompt=123)
+        PromptItem(prompt=123)  # type: ignore[arg-type]
